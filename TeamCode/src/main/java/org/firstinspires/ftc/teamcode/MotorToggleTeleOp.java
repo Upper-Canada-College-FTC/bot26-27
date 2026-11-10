@@ -24,7 +24,7 @@ public class MotorToggleTeleOp extends LinearOpMode {
 
     // Power for motor 1. Positive is treated as clockwise; if motor 1 spins the
     // wrong way first, make this negative.
-    static final double MOTOR1_POWER = 0.5;
+    static final double MOTOR1_POWER = 0.9;
 
     @Override
     public void runOpMode() {
