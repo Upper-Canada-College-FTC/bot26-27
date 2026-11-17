@@ -12,9 +12,12 @@ import com.qualcomm.robotcore.hardware.DcMotor;
  *
  * Controls the motor on port 1 with gamepad 1:
  *   Y cycles the motor through clockwise -> counterclockwise -> stop.
+ * The motor on port 2 follows motor 1 through the same cycle, always spinning
+ * the opposite way at the same power.
  *
  * In the Robot Configuration on the Driver Station, name the motors on
- * Control Hub motor ports 0 and 1 "motor0" and "motor1".
+ * Control Hub motor ports 0, 1 and 2 "motor0", "motor1" and "motor2". If
+ * "motor2" isn't configured, everything else still works and telemetry says so.
  */
 @TeleOp(name = "Motor Toggle", group = "TeamCode")
 public class MotorToggleTeleOp extends LinearOpMode {
@@ -32,6 +35,11 @@ public class MotorToggleTeleOp extends LinearOpMode {
         motor0.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         DcMotor motor1 = hardwareMap.get(DcMotor.class, "motor1");
         motor1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        // tryGet returns null instead of crashing if motor2 isn't in the configuration.
+        DcMotor motor2 = hardwareMap.tryGet(DcMotor.class, "motor2");
+        if (motor2 != null) {
+            motor2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        }
 
         // 1 = forward, -1 = reverse, 0 = off.
         int direction = 0;
@@ -39,7 +47,7 @@ public class MotorToggleTeleOp extends LinearOpMode {
         // Motor 1 step in the Y cycle: 0 = stop, 1 = clockwise, 2 = counterclockwise.
         int motor1Step = 0;
 
-        telemetry.addData("Status", "Initialized. B = forward, X = reverse, Y = cycle motor 1.");
+        telemetry.addData("Status", "Initialized. B = forward, X = reverse, Y = cycle motors 1 and 2.");
         telemetry.update();
 
         waitForStart();
@@ -58,12 +66,16 @@ public class MotorToggleTeleOp extends LinearOpMode {
             }
 
             motor0.setPower(direction * MOTOR_POWER);
+            double motor1Power = 0.0;
             if (motor1Step == 1) {
-                motor1.setPower(MOTOR1_POWER);
+                motor1Power = MOTOR1_POWER;
             } else if (motor1Step == 2) {
-                motor1.setPower(-MOTOR1_POWER);
-            } else {
-                motor1.setPower(0.0);
+                motor1Power = -MOTOR1_POWER;
+            }
+            motor1.setPower(motor1Power);
+            if (motor2 != null) {
+                // Motor 2 always spins the opposite way to motor 1.
+                motor2.setPower(-motor1Power);
             }
 
             String state = (direction == 1) ? "FORWARD" : (direction == -1) ? "REVERSE" : "OFF";
@@ -72,6 +84,11 @@ public class MotorToggleTeleOp extends LinearOpMode {
             String motor1State = (motor1Step == 1) ? "CLOCKWISE" : (motor1Step == 2) ? "COUNTERCLOCKWISE" : "STOP";
             telemetry.addData("Motor 1", motor1State);
             telemetry.addData("Motor 1 power", motor1.getPower());
+            if (motor2 != null) {
+                telemetry.addData("Motor 2 power", motor2.getPower());
+            } else {
+                telemetry.addData("Motor 2", "NOT CONFIGURED - add \"motor2\" on port 2");
+            }
             telemetry.update();
         }
     }
