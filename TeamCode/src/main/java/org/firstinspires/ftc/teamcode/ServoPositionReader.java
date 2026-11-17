@@ -12,6 +12,8 @@ import com.qualcomm.robotcore.util.RobotLog;
  * port 0) on telemetry, and lets you move it with gamepad 1 to find positions:
  *   X lowers the position by POSITION_STEP.
  *   Y raises the position by POSITION_STEP.
+ * Tapping moves one step. Holding moves one step straight away, then after
+ * REPEAT_DELAY_MS keeps stepping every REPEAT_INTERVAL_MS until released.
  * The servo doesn't move until X or Y is pressed. If it isn't being driven yet,
  * the first press starts from START_POSITION, so it will jump there first.
  *
@@ -38,6 +40,11 @@ public class ServoPositionReader extends LinearOpMode {
     // How far one X or Y press moves the servo (0.01 is 2.7 degrees on a 270 degree servo).
     static final double POSITION_STEP = 0.01;
 
+    // While X or Y is held: wait this long before repeating, then step this often.
+    // 50 ms is 20 steps a second, about 54 degrees a second on a 270 degree servo.
+    static final long REPEAT_DELAY_MS = 300;
+    static final long REPEAT_INTERVAL_MS = 50;
+
     // Where the first X or Y press starts from if the servo isn't being driven yet.
     static final double START_POSITION = 0.5;
 
@@ -59,20 +66,47 @@ public class ServoPositionReader extends LinearOpMode {
         }
 
         long lastLogMs = 0;
+
+        // Button currently held: 1 = Y (raise), -1 = X (lower), 0 = neither.
+        int heldDirection = 0;
+        long holdStartMs = 0;
+        long lastStepMs = 0;
+
         while (opModeInInit() || opModeIsActive()) {
-            // ...WasPressed() is true only once per press, so holding a button moves one step.
-            boolean lower = gamepad1.xWasPressed();
-            boolean raise = gamepad1.yWasPressed();
-            if (lower || raise) {
+            // Pressing both X and Y at once counts as neither, so the servo stays put.
+            int direction = 0;
+            if (gamepad1.y && !gamepad1.x) {
+                direction = 1;
+            } else if (gamepad1.x && !gamepad1.y) {
+                direction = -1;
+            }
+
+            long now = System.currentTimeMillis();
+            boolean step = false;
+            if (direction == 0) {
+                heldDirection = 0;
+            } else if (direction != heldDirection) {
+                // New press: step once straight away.
+                heldDirection = direction;
+                holdStartMs = now;
+                lastStepMs = now;
+                step = true;
+            } else if (now - holdStartMs >= REPEAT_DELAY_MS && now - lastStepMs >= REPEAT_INTERVAL_MS) {
+                // Still held: keep stepping.
+                lastStepMs = now;
+                step = true;
+            }
+
+            if (step) {
                 if (Double.isNaN(target)) {
                     target = START_POSITION;
                 } else {
-                    target += raise ? POSITION_STEP : -POSITION_STEP;
+                    target += direction * POSITION_STEP;
                 }
                 target = Math.max(0.0, Math.min(1.0, target));
                 servo0.setPosition(target);
                 RobotLog.ii("ServoReader", "%s: servo0 -> %.3f (%.1f deg)",
-                        raise ? "Y" : "X", target, target * SERVO_RANGE_DEGREES);
+                        direction == 1 ? "Y" : "X", target, target * SERVO_RANGE_DEGREES);
             }
 
             double position = servo0.getPosition();
@@ -89,7 +123,7 @@ public class ServoPositionReader extends LinearOpMode {
                 pulseRange = String.format("%.0f-%.0f us", range.usPulseLower, range.usPulseUpper);
             }
 
-            telemetry.addData("Controls", "X = lower, Y = raise (%.2f per press)", POSITION_STEP);
+            telemetry.addData("Controls", "X = lower, Y = raise (%.2f per step, hold to repeat)", POSITION_STEP);
             telemetry.addData("servo0 position (0-1)", "%.3f", position);
             telemetry.addData("servo0 degrees", "%.1f of %.0f", degrees, SERVO_RANGE_DEGREES);
             telemetry.addData("PWM output", pwm);
@@ -102,7 +136,7 @@ public class ServoPositionReader extends LinearOpMode {
                 lastLogMs = System.currentTimeMillis();
             }
 
-            sleep(50);
+            sleep(20);
         }
     }
 }
