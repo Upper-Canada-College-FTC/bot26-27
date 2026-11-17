@@ -8,8 +8,9 @@ import com.qualcomm.robotcore.hardware.ServoImplEx;
 import com.qualcomm.robotcore.util.RobotLog;
 
 /*
- * Read-only: shows the current position of the servo named "servo0" (Control Hub
- * servo port 0) on telemetry, and never commands the servo, so it won't move.
+ * Shows the current position of the servo named "servo0" (Control Hub servo
+ * port 0) on telemetry. Unless asked over adb (see below), it never commands
+ * the servo, so it won't move.
  *
  * Servos have no position sensor, so this is the position the hub is currently
  * telling the servo to go to (worked out from the PWM pulse it is sending), not
@@ -18,6 +19,10 @@ import com.qualcomm.robotcore.util.RobotLog;
  *
  * Readings appear as soon as INIT is pressed; pressing play isn't needed.
  * Each reading is also written to the robot log with the tag "ServoReader".
+ *
+ * Started from the Driver Station it only reads. ServoReaderAdbTrigger can ask it
+ * to command one position first (via requestedPosition); the servo then moves
+ * there and holds it until the OpMode stops.
  */
 @TeleOp(name = "Servo Position Reader", group = "TeamCode")
 public class ServoPositionReader extends LinearOpMode {
@@ -26,9 +31,21 @@ public class ServoPositionReader extends LinearOpMode {
     // to match the servo plugged into port 0.
     static final double SERVO_RANGE_DEGREES = 270.0;
 
+    // Position to command once at init, or NaN to leave the servo alone. Used
+    // once and then cleared, so the next run is read-only again.
+    static volatile double requestedPosition = Double.NaN;
+
     @Override
     public void runOpMode() {
         Servo servo0 = hardwareMap.get(Servo.class, "servo0");
+
+        double target = requestedPosition;
+        requestedPosition = Double.NaN;
+        if (!Double.isNaN(target)) {
+            target = Math.max(0.0, Math.min(1.0, target));
+            RobotLog.ii("ServoReader", "commanding servo0 to %.3f", target);
+            servo0.setPosition(target);
+        }
 
         long lastLogMs = 0;
         while (opModeInInit() || opModeIsActive()) {

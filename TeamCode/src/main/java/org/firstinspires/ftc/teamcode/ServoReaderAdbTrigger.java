@@ -19,12 +19,17 @@ import org.firstinspires.ftc.ftccommon.external.OnCreateEventLoop;
  *   adb logcat -d | grep ServoReader
  *   adb shell am broadcast -a org.firstinspires.ftc.teamcode.SERVO_READER_STOP
  *
- * Only the read-only reader OpMode can be started this way, so nothing that
- * moves the robot can be triggered from adb.
+ * To move servo0 to a position (0.0 to 1.0) and hold it there while reading:
+ *
+ *   adb shell am broadcast -a org.firstinspires.ftc.teamcode.SERVO_READER_SET --ef position 0.5
+ *
+ * Only the reader OpMode can be started this way, and the only thing it can
+ * move is servo0, so adb can't run any other robot code.
  */
 public class ServoReaderAdbTrigger {
 
     static final String ACTION_INIT = "org.firstinspires.ftc.teamcode.SERVO_READER_INIT";
+    static final String ACTION_SET = "org.firstinspires.ftc.teamcode.SERVO_READER_SET";
     static final String ACTION_STOP = "org.firstinspires.ftc.teamcode.SERVO_READER_STOP";
     static final String READER_OPMODE_NAME = "Servo Position Reader";
 
@@ -46,6 +51,15 @@ public class ServoReaderAdbTrigger {
                 if (ACTION_INIT.equals(intent.getAction())) {
                     RobotLog.ii("ServoReader", "adb requested init of %s", READER_OPMODE_NAME);
                     opModeManager.initOpMode(READER_OPMODE_NAME);
+                } else if (ACTION_SET.equals(intent.getAction())) {
+                    float position = intent.getFloatExtra("position", Float.NaN);
+                    if (Float.isNaN(position)) {
+                        RobotLog.ww("ServoReader", "SET ignored: no --ef position given");
+                        return;
+                    }
+                    RobotLog.ii("ServoReader", "adb requested servo0 -> %.3f", position);
+                    ServoPositionReader.requestedPosition = position;
+                    opModeManager.initOpMode(READER_OPMODE_NAME);
                 } else if (ACTION_STOP.equals(intent.getAction())) {
                     RobotLog.ii("ServoReader", "adb requested stop");
                     opModeManager.initOpMode(OpModeManagerImpl.DEFAULT_OP_MODE_NAME);
@@ -55,6 +69,7 @@ public class ServoReaderAdbTrigger {
 
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_INIT);
+        filter.addAction(ACTION_SET);
         filter.addAction(ACTION_STOP);
         appContext.registerReceiver(receiver, filter);
     }
