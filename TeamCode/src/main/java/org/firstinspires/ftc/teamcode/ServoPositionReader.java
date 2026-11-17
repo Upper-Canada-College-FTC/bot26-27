@@ -9,20 +9,24 @@ import com.qualcomm.robotcore.util.RobotLog;
 
 /*
  * Shows the current position of the servo named "servo0" (Control Hub servo
- * port 0) on telemetry. Unless asked over adb (see below), it never commands
- * the servo, so it won't move.
+ * port 0) on telemetry, and lets you move it with gamepad 1 to find positions:
+ *   X lowers the position by POSITION_STEP.
+ *   Y raises the position by POSITION_STEP.
+ * The servo doesn't move until X or Y is pressed. If it isn't being driven yet,
+ * the first press starts from START_POSITION, so it will jump there first.
  *
  * Servos have no position sensor, so this is the position the hub is currently
  * telling the servo to go to (worked out from the PWM pulse it is sending), not
  * a measured angle. If the hub isn't sending a pulse, the servo is unpowered and
  * there is no position to report.
  *
- * Readings appear as soon as INIT is pressed; pressing play isn't needed.
- * Each reading is also written to the robot log with the tag "ServoReader".
+ * Readings and the buttons work as soon as INIT is pressed; pressing play isn't
+ * needed. Every change, plus a reading once a second, is also written to the
+ * robot log with the tag "ServoReader".
  *
- * Started from the Driver Station it only reads. ServoReaderAdbTrigger can ask it
- * to command one position first (via requestedPosition); the servo then moves
- * there and holds it until the OpMode stops.
+ * ServoReaderAdbTrigger can ask it to command one position first (via
+ * requestedPosition); the servo then moves there and holds it until the OpMode
+ * stops, and X/Y adjust from there.
  */
 @TeleOp(name = "Servo Position Reader", group = "TeamCode")
 public class ServoPositionReader extends LinearOpMode {
@@ -30,6 +34,12 @@ public class ServoPositionReader extends LinearOpMode {
     // Total travel of the servo in degrees, from position 0.0 to 1.0. Change this
     // to match the servo plugged into port 0.
     static final double SERVO_RANGE_DEGREES = 270.0;
+
+    // How far one X or Y press moves the servo (0.01 is 2.7 degrees on a 270 degree servo).
+    static final double POSITION_STEP = 0.01;
+
+    // Where the first X or Y press starts from if the servo isn't being driven yet.
+    static final double START_POSITION = 0.5;
 
     // Position to command once at init, or NaN to leave the servo alone. Used
     // once and then cleared, so the next run is read-only again.
@@ -39,6 +49,7 @@ public class ServoPositionReader extends LinearOpMode {
     public void runOpMode() {
         Servo servo0 = hardwareMap.get(Servo.class, "servo0");
 
+        // Position this OpMode has commanded, or NaN if it hasn't commanded one yet.
         double target = requestedPosition;
         requestedPosition = Double.NaN;
         if (!Double.isNaN(target)) {
@@ -49,6 +60,21 @@ public class ServoPositionReader extends LinearOpMode {
 
         long lastLogMs = 0;
         while (opModeInInit() || opModeIsActive()) {
+            // ...WasPressed() is true only once per press, so holding a button moves one step.
+            boolean lower = gamepad1.xWasPressed();
+            boolean raise = gamepad1.yWasPressed();
+            if (lower || raise) {
+                if (Double.isNaN(target)) {
+                    target = START_POSITION;
+                } else {
+                    target += raise ? POSITION_STEP : -POSITION_STEP;
+                }
+                target = Math.max(0.0, Math.min(1.0, target));
+                servo0.setPosition(target);
+                RobotLog.ii("ServoReader", "%s: servo0 -> %.3f (%.1f deg)",
+                        raise ? "Y" : "X", target, target * SERVO_RANGE_DEGREES);
+            }
+
             double position = servo0.getPosition();
             double degrees = position * SERVO_RANGE_DEGREES;
 
@@ -63,6 +89,7 @@ public class ServoPositionReader extends LinearOpMode {
                 pulseRange = String.format("%.0f-%.0f us", range.usPulseLower, range.usPulseUpper);
             }
 
+            telemetry.addData("Controls", "X = lower, Y = raise (%.2f per press)", POSITION_STEP);
             telemetry.addData("servo0 position (0-1)", "%.3f", position);
             telemetry.addData("servo0 degrees", "%.1f of %.0f", degrees, SERVO_RANGE_DEGREES);
             telemetry.addData("PWM output", pwm);
@@ -75,7 +102,7 @@ public class ServoPositionReader extends LinearOpMode {
                 lastLogMs = System.currentTimeMillis();
             }
 
-            sleep(100);
+            sleep(50);
         }
     }
 }
