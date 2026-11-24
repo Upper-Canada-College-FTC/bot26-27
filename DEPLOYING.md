@@ -64,8 +64,19 @@ This also means Claude Code, Gradle downloads and GitHub keep working mid-sessio
 
 ## When something goes wrong
 
-- **"No connection to the hub"**: check that you're on the hub's Wi-Fi and the LED
-  is green, then run `scripts/deploy.sh doctor`.
+- **"No ADB connection to the hub"**: the script prints every connection step and
+  saves it to `build/deploy/connect-debug.log`. The log includes the route and ping
+  to the hub, the ADB server's state and its own log, and a direct ADB handshake
+  that bypasses the Mac's ADB server. If the hub stays "offline" the script
+  restarts the ADB server once, then again with tracing on. The error message ends
+  with the likely cause:
+  - *ADB port never answered*: you're not on the hub's Wi-Fi, or macOS is blocking
+    your terminal from the local network (System Settings → Privacy & Security →
+    Local Network, turn the terminal app on, then quit and reopen it).
+  - *Port open but the hub's ADB service doesn't answer*: the hub side is stuck.
+    Power-cycle the robot and try again.
+  - *The hub answers ADB directly, but the Mac's ADB server doesn't*: another
+    program is running its own adb (Android Studio, REV Hardware Client). Quit it.
 - **The build says "No cached version … available for offline mode"**: get on the
   internet and run `scripts/deploy.sh prep`.
 - **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`**: the app on the hub was installed by the
