@@ -1,4 +1,31 @@
+// Sloth's Load plugin adds the deploySloth task, which hot-reloads only the
+// org.firstinspires.ftc.teamcode classes onto the robot instead of reinstalling
+// the whole Robot Controller app. https://github.com/Dairy-Foundation/Sloth
+//
+// Supply-chain lockdown for this third-party code: versions are exact (no ranges),
+// dev.frozenmilk artifacts may only come from the Dairy repo and that repo may serve
+// nothing else (exclusiveContent), and gradle/verification-metadata.xml pins the
+// SHA-256 of every dev.frozenmilk file, so a republished or tampered artifact fails
+// the build. After deliberately bumping a Sloth version, regenerate the checksums as
+// described in that file.
+buildscript {
+    repositories {
+        mavenCentral()
+        google()
+        exclusiveContent {
+            forRepository {
+                maven { url "https://repo.dairy.foundation/releases" }
+            }
+            filter { includeGroupByRegex 'dev\\.frozenmilk(\\..*)?' }
+        }
+    }
+    dependencies {
+        classpath "dev.frozenmilk:Load:0.3.2"
+    }
+}
+
 apply plugin: 'com.android.application'
+apply plugin: 'dev.frozenmilk.sinister.sloth.load'
 
 //
 // build.gradle in TeamCode
@@ -24,6 +51,52 @@ android {
     }
 }
 
+// Deploy-speed trimming. Every full install pushes the whole APK over Wi-Fi to the
+// Control Hub, and about half of the stock APK is stuff an Android Studio team never
+// uses on the robot. Build with -PfullApk to get the untrimmed SDK APK back (needed
+// only if someone wants to compile code in the OnBotJava browser editor).
+if (!project.hasProperty('fullApk')) {
+    android {
+        // One APK per CPU ABI instead of one carrying OpenCV etc. for both
+        // (~9 MB each). installDebug and scripts/deploy.sh pick the APK matching the
+        // connected device. The split replaces build.common.gradle's ndk abiFilters,
+        // which AGP refuses to combine with ABI splits.
+        buildTypes.configureEach { ndk.abiFilters.clear() }
+        splits {
+            abi {
+                enable true
+                reset()
+                include 'armeabi-v7a', 'arm64-v8a'
+                universalApk false
+            }
+        }
+
+        // The OnBotJava editor's on-robot compiler toolchain (android.jar,
+        // desugar_jdk_libs, onbotjava-classes.jar, ...; ~13 MB) is only extracted when
+        // someone presses Build in the OnBotJava web editor (OnBotJavaManager is
+        // initialized from its Rearm/ResetOnBotJava web handlers, not at app start).
+        // *.map are JavaScript source maps for the editor (~2 MB).
+        androidResources {
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:*.map:*.jar'
+        }
+
+        // R8's API database (~3 MB), only consulted when OnBotJava dexes code on-robot.
+        packagingOptions {
+            resources.excludes += 'resources/new_api_database.ser'
+        }
+    }
+}
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven { url = "https://repo.dairy.foundation/releases" }
+        }
+        filter { includeGroupByRegex 'dev\\.frozenmilk(\\..*)?' }
+    }
+}
+
 dependencies {
     implementation project(':FtcRobotController')
+    implementation("dev.frozenmilk.sinister:Sloth:0.3.2")
 }
