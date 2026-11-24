@@ -4,8 +4,8 @@
 #
 #   scripts/deploy.sh hot    Hot-reload only the TeamCode classes with Sloth (a few
 #                            seconds; the Robot Controller app keeps running). Default.
-#   scripts/deploy.sh full   Build the trimmed APK for the hub's CPU, install it with
-#                            a delta install, and restart the Robot Controller app.
+#   scripts/deploy.sh full   Build the trimmed APK for the hub's CPU, install it, and
+#                            restart the Robot Controller app.
 #
 # Use `full` the first time, and again after changing anything outside
 # org.firstinspires.ftc.teamcode: Gradle files, dependencies, FtcRobotController, or
@@ -35,21 +35,34 @@ fi
 start=$SECONDS
 step() { printf '\n==> [%ss] %s\n' "$((SECONDS - start))" "$*"; }
 
-device_serial() {
-    "$ADB" devices | awk 'NR > 1 && $2 == "device" { print $1; exit }'
+attached_serials() {
+    "$ADB" devices | awk 'NR > 1 && $2 == "device" { print $1 }'
 }
 
+# Picks the device to deploy to and exports it as ANDROID_SERIAL, which adb and
+# Sloth's Gradle tasks both honor. Set ANDROID_SERIAL yourself to choose a device.
 ensure_device() {
-    SERIAL="$(device_serial)"
-    if [[ -z "$SERIAL" ]]; then
+    if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+        SERIAL="$ANDROID_SERIAL"
+        return
+    fi
+    local serials
+    serials="$(attached_serials)"
+    if [[ -z "$serials" ]]; then
         step "No device attached; connecting to $ROBOT_ADDR"
         "$ADB" connect "$ROBOT_ADDR" >/dev/null || true
-        SERIAL="$(device_serial)"
+        serials="$(attached_serials)"
     fi
-    if [[ -z "$SERIAL" ]]; then
+    if [[ -z "$serials" ]]; then
         echo "No robot found. Join the Control Hub's Wi-Fi or plug in USB, then retry." >&2
         exit 1
     fi
+    if [[ "$serials" == *$'\n'* ]]; then
+        printf 'Several devices are attached:\n%s\n' "$serials" >&2
+        echo "Pick one with ANDROID_SERIAL=<serial> $0 ..." >&2
+        exit 1
+    fi
+    SERIAL="$serials"
     export ANDROID_SERIAL="$SERIAL"
 }
 
@@ -76,14 +89,11 @@ deploy_full() {
     ./gradlew :TeamCode:assembleDebug :TeamCode:removeSlothRemote
 
     step "Installing $(du -h "$apk" | cut -f1 | tr -d ' ') APK on $SERIAL"
-    # `android install` (Android CLI) sends only the bytes that changed since the
-    # last install. Fall back to a plain install if the CLI is missing or its delta
-    # installer doesn't work on the hub's Android version.
-    if ! { command -v android >/dev/null &&
-           android install --device="$SERIAL" --apks="$apk"; }; then
-        step "Delta install unavailable; falling back to adb install"
-        "$ADB" install -r "$apk"
-    fi
+    # A plain streamed install. Delta installs don't work on the hub's Android 7.1
+    # (API 25): `android install`'s device agent needs API 26 classes and crashes,
+    # and `adb install --fastdeploy` refuses the device. Both fall back to sending
+    # the whole APK anyway, so the remaining lever is APK size (see TeamCode/build.gradle).
+    "$ADB" install -r "$apk"
 
     step "Restarting the Robot Controller app"
     "$ADB" shell am force-stop "$RC_PACKAGE"

@@ -71,13 +71,12 @@ if (!project.hasProperty('fullApk')) {
             }
         }
 
-        // The OnBotJava editor's on-robot compiler toolchain (android.jar,
-        // desugar_jdk_libs, onbotjava-classes.jar, ...; ~13 MB) is only extracted when
-        // someone presses Build in the OnBotJava web editor (OnBotJavaManager is
-        // initialized from its Rearm/ResetOnBotJava web handlers, not at app start).
-        // *.map are JavaScript source maps for the editor (~2 MB).
+        // *.map are JavaScript source maps for the OnBotJava web editor (~2 MB), only
+        // ever fetched by browser dev tools. The editor's compiler jars under
+        // assets/java must stay: OnBotJavaManager's static initializer extracts them
+        // when the app starts and crashes the app if they are missing.
         androidResources {
-            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:*.map:*.jar'
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:*.map'
         }
 
         // R8's API database (~3 MB), only consulted when OnBotJava dexes code on-robot.
