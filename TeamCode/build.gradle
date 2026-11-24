@@ -72,17 +72,30 @@ if (!project.hasProperty('fullApk')) {
         }
 
         // *.map are JavaScript source maps for the OnBotJava web editor (~2 MB), only
-        // ever fetched by browser dev tools. The editor's compiler jars under
-        // assets/java must stay: OnBotJavaManager's static initializer extracts them
-        // when the app starts and crashes the app if they are missing.
+        // ever fetched by browser dev tools.
         androidResources {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:*.map'
         }
+
+        // The OnBotJava editor's compile classpath jars (~9 MB compressed) are swapped
+        // for 22-byte empty jars of the same name; app assets override library assets
+        // with the same path. They can't simply be dropped: OnBotJavaManager's static
+        // initializer copies them out when the app starts and crashes the app if they
+        // are missing. It only copies them, so empty jars satisfy it. If an SDK update
+        // renames a jar, the real one quietly ships again, which costs size, not safety.
+        sourceSets.main.assets.srcDirs += 'src/slimApk/assets'
 
         // R8's API database (~3 MB), only consulted when OnBotJava dexes code on-robot.
         packagingOptions {
             resources.excludes += 'resources/new_api_database.ser'
         }
+    }
+
+    // R8 itself (~4 MB compressed dex). OnBotJava only calls it to dex code after an
+    // in-editor compile succeeds, and with the empty classpath jars above no compile
+    // can succeed, so it is unreachable.
+    configurations.matching { it.name.endsWith('RuntimeClasspath') }.configureEach {
+        exclude group: 'com.android.tools', module: 'r8'
     }
 }
 
