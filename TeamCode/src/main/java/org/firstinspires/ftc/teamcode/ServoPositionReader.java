@@ -128,8 +128,7 @@ public class ServoPositionReader extends LinearOpMode {
                 pulseRange = String.format("%.0f-%.0f us", range.usPulseLower, range.usPulseUpper);
             }
 
-            telemetry.addData("Controls", "X = %.0f deg, B = %.0f deg, Y = raise (hold to repeat)",
-                    X_PRESET_DEGREES, B_PRESET_DEGREES);
+            telemetry.addData("Controls", "X = lower, B/Y = raise (%.2f per step, hold to repeat)", POSITION_STEP);
             telemetry.addData("servo0 position (0-1)", "%.3f", position);
             telemetry.addData("servo0 degrees", "%.1f of %.0f", degrees, SERVO_RANGE_DEGREES);
             telemetry.addData("PWM output", pwm);
